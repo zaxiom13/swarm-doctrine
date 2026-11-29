@@ -170,6 +170,15 @@ test('Rally only pulls allied ships inside rallyRadius, not across the entire ar
     sim.setModifiers('dragon', { rallyRadius: 2.5 });
     me.steer(outside);
     assert.ok(Math.hypot(outside.acc.x, outside.acc.y) > 0, 'ally inside expanded rallyRadius is pulled');
+
+    // Rally pull force overcomes a black hole's gravity well so ships can escape
+    const hole = new TerrainField({ type: 'blackHole', x: 300, y: 360, radius: 50 });
+    const escaping = sim.addBoid(300 + hole.core + 15, 360, 'dragon');
+    escaping.vel.set(0, 0);
+    hole.affect(escaping);
+    me.rally(escaping.pos.x + 120, 360);
+    me.steer(escaping);
+    assert.ok(escaping.acc.x > 0, 'Rally pull overcomes black-hole gravity');
 });
 
 test('Freeze skips already-frozen ships and grants per-ship thaw immunity', () => {

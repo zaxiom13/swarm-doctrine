@@ -474,6 +474,7 @@ test('Grand Scale mode: zoomed-out huge arena, 1000+ boids, wheel & pinch zoom, 
     assert.ok(game.renderer.width >= 4000, 'arena is zoomed out on a grand scale');
     assert.ok(game.boids.length >= 1000, 'spawns over 1000 boids');
     assert.equal(game.sim.terrain.length, 16);
+    assert.ok(game.sim.terrain.filter(t => t.type === 'blackHole').length <= 2, 'Grand Scale caps black holes at 2');
 
     // Wheel zoom in and out
     const initialZoom = game.renderer.zoom;

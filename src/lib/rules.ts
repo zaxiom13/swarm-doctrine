@@ -22,7 +22,7 @@ export const DEFAULT_RULES = Object.freeze({
 
     // Rally
     rallyRadius: 180,
-    rallyAttractForce: 1.5,
+    rallyAttractForce: 2.6,
     rallyRepelForce: 0.8,
     rallyCoolOff: 0.45,
     releaseSettle: 1.5,

@@ -42,9 +42,8 @@ export function buildGrandWorld(seed, width = 4480, height = 2520) {
         [0.34, 0.82], [0.50, 0.84], [0.66, 0.82],
     ];
     for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-    const types = ['slowZone', 'asteroid', 'blackHole'];
     const terrain = slots.slice(0, 16).map(([x, y], i) => {
-        const type = types[Math.floor(random() * types.length)];
+        const type = i < 2 ? 'blackHole' : (random() < 0.5 ? 'slowZone' : 'asteroid');
         const radius = type === 'blackHole' ? 42 + random() * 20 : 105 + random() * 55;
         return { type, x: x * width, y: y * height, radius, id: `grand-terrain-${i}` };
     });
