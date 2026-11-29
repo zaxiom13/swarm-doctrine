@@ -93,6 +93,14 @@
         </button>
     </div>
 
+    {#if ui.zoomable}
+        <div class="zoom-controls" aria-label="Camera zoom">
+            <button type="button" id="btn-zoom-out" class="chip chip-icon" aria-label="Zoom out" onclick={() => ui.zoomOut()}>−</button>
+            <button type="button" id="btn-zoom-reset" class="chip zoom-readout" aria-label="Reset zoom" onclick={() => ui.resetZoom()}>{ui.zoomLabel}</button>
+            <button type="button" id="btn-zoom-in" class="chip chip-icon" aria-label="Zoom in" onclick={() => ui.zoomIn()}>+</button>
+        </div>
+    {/if}
+
     <Overlay open={ui.overlays['pause-overlay']} id="pause-overlay" labelledby="pause-title">
         <div class="dialog">
             <span class="eyebrow">Match paused</span>

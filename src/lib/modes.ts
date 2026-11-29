@@ -1,7 +1,7 @@
 import type { Game } from './game.ts';
 // Mode behaviour mixed into Game: world preparation, fleet setup, waves,
 // upgrade milestones, Zen terrain shifts, Levels checkpoints and win/lose.
-import { buildWorld, levelRules, randomFrom, validCheckpoint, DIFFICULTY_CAP } from './worlds.ts';
+import { buildWorld, buildGrandWorld, levelRules, randomFrom, validCheckpoint, DIFFICULTY_CAP } from './worlds.ts';
 import { TEAMS, TEAM_IDS, DIFFICULTY, MODES, baseModifiers } from './catalog.ts';
 import { settings } from './settings.ts';
 import { spawnFleet, setupDuelArena } from './arena.ts';
@@ -10,7 +10,10 @@ import { createRival } from './ai/rivals.ts';
 const CHECKPOINT_KEY = 'swarm-expedition-v1';
 const ZEN_SHIFT_SECONDS = 40;
 const SURVIVAL_WAVE_SECONDS = 25;
-const MODE_TIER = { duel: 1, zen: 3, conquest: 5, survival: 5 };
+const MODE_TIER = { duel: 1, zen: 3, conquest: 5, survival: 5, grand: 5 };
+export const GRAND_WORLD_SCALE = 3.5;
+export const GRAND_PER_TEAM = 250;
+export const GRAND_NEUTRALS = 120;
 
 export const ModeMethods = {
     /** Chooses the map for this match. Retry and resume keep the seed; fresh starts roll one. */
@@ -24,7 +27,9 @@ export const ModeMethods = {
         const tier = this.gameMode === 'levels' ? this.level : MODE_TIER[this.gameMode] ?? 5;
         this.sector = levelRules(tier);
         const seed = (this.mapSeed + (this.gameMode === 'levels' ? this.level * 2654435761 : 0)) >>> 0;
-        this.world = buildWorld(seed, tier, this.renderer.width, this.renderer.height);
+        this.world = this.gameMode === 'grand'
+            ? buildGrandWorld(seed, this.renderer.width, this.renderer.height)
+            : buildWorld(seed, tier, this.renderer.width, this.renderer.height);
         if (this.gameMode === 'levels') this.saveCheckpoint();
     },
 
@@ -68,6 +73,16 @@ export const ModeMethods = {
             this.survival = { wave: 0, timer: 4, inProgress: false };
             return;
         }
+        if (this.gameMode === 'grand') {
+            teams.forEach((team, index) => spawnFleet(sim, team, GRAND_PER_TEAM, index));
+            sim.spawnNeutrals(GRAND_NEUTRALS);
+            const seed = this.world?.seed ?? 0;
+            this.levelRivals = teams.slice(1).map((team, index) => ({ team, bot: createRival('duel-hard', { style: (seed + index) % 3 }) }));
+            this.levelClock = 1;
+            this.levelSecond = 0;
+            this.nextMilestone = Math.max(0.5, sim.count(this.playerTeam) / sim.boids.length + 0.1);
+            return;
+        }
         const perTeam = Math.floor(settings.boidCount / teams.length);
         teams.forEach((team, index) => {
             const count = this.gameMode === 'levels' ? (team === this.playerTeam ? this.sector.playerCount : this.sector.enemyCount) : perTeam;
@@ -84,7 +99,7 @@ export const ModeMethods = {
 
     updateModeBefore(this: Game, dt) {
         if (this.gameMode === 'duel' && !this.practice) this.updateDuel(dt);
-        if (this.gameMode === 'levels' && !this.practice && this.levelRivals?.length) {
+        if (['levels', 'grand'].includes(this.gameMode) && !this.practice && this.levelRivals?.length) {
             this.levelClock += dt;
             while (this.levelClock >= 1) {
                 this.levelClock -= 1;
@@ -100,7 +115,7 @@ export const ModeMethods = {
 
     updateModeAfter(this: Game, dt, playerCount) {
         if (this.gameMode === 'survival' && !this.practice) this.updateSurvival(dt, playerCount);
-        if (['conquest', 'levels'].includes(this.gameMode) && !this.practice && this.nextMilestone < 0.9 && this.sim.boids.length) {
+        if (['conquest', 'levels', 'grand'].includes(this.gameMode) && !this.practice && this.nextMilestone < 0.9 && this.sim.boids.length) {
             if (playerCount / this.sim.boids.length >= this.nextMilestone) {
                 this.nextMilestone += 0.25;
                 this.promptUpgrade();
@@ -111,7 +126,7 @@ export const ModeMethods = {
         if (playerCount === 0) { this.defeat(); return; }
         if (this.practice) { this.tutorial.update(); return; }
         const alive = this.sim.teams.filter(team => this.sim.counts[team] > 0);
-        if (['conquest', 'levels', 'duel'].includes(this.gameMode) && alive.length === 1 && alive[0] === this.playerTeam) this.victory();
+        if (['conquest', 'levels', 'duel', 'grand'].includes(this.gameMode) && alive.length === 1 && alive[0] === this.playerTeam) this.victory();
     },
 
     /** Rebuilds the map in place, moving any ship that would sit on a black-hole core. */
@@ -221,6 +236,7 @@ export const ModeMethods = {
             return `Terrain shifts in ${Math.ceil(this.zenShiftTimer)}s${this.zenShiftTimer <= 5 ? ' · prepare to move' : ''}`;
         }
         if (this.gameMode === 'survival') return `Wave ${this.survival?.wave ?? 0} · next in ${Math.max(0, Math.ceil(this.survival?.timer ?? 0))}s`;
+        if (this.gameMode === 'grand') return `Pinch or scroll to zoom · ${this.sim.boids.length.toLocaleString()} ships · ${this.sim.terrain.length} terrain fields`;
         return `${this.sim.terrain.length} terrain fields · map stays fixed`;
     },
 };

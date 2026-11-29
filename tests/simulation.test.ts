@@ -155,3 +155,19 @@ test('terrain: black-hole cores destroy, nebulae slow, asteroids scatter, and re
     sim.resize(320, 720);
     assert.deepEqual([sim.terrain[0].x, sim.terrain[0].y, sim.terrain[0].radius], [160, 360, 32]);
 });
+
+test('Rally only pulls allied ships inside rallyRadius, not across the entire arena', () => {
+    const sim = world(), me = sim.commander('dragon');
+    const inside = sim.addBoid(500, 360, 'dragon');
+    const outside = sim.addBoid(800, 360, 'dragon');
+    me.rally(400, 360);
+    me.steer(inside);
+    me.steer(outside);
+    assert.ok(Math.hypot(inside.acc.x, inside.acc.y) > 0, 'ally inside rallyRadius is pulled');
+    assert.deepEqual([outside.acc.x, outside.acc.y], [0, 0], 'ally outside rallyRadius is not pulled');
+
+    // Widening rallyRadius via modifier expands the pull circle
+    sim.setModifiers('dragon', { rallyRadius: 2.5 });
+    me.steer(outside);
+    assert.ok(Math.hypot(outside.acc.x, outside.acc.y) > 0, 'ally inside expanded rallyRadius is pulled');
+});

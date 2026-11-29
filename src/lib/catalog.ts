@@ -30,6 +30,7 @@ export const DIFFICULTY = {
 
 export const MODES = [
     { id: 'levels', group: 'Solo', name: 'Levels', icon: 'levels', color: '#ffbe3b', summary: 'A new map each sector, harder each time.' },
+    { id: 'grand', group: 'Solo', name: 'Grand Scale', icon: 'grand', color: '#8f7bff', summary: 'Vast arena, massive fleets. Pinch or scroll to zoom.' },
     { id: 'zen', group: 'Solo', name: 'Zen', icon: 'zen', color: '#4cf0a8', summary: 'Terrain shifts. No game over.' },
     { id: 'survival', group: 'Solo', name: 'Survival', icon: 'survival', color: '#ff5a70', summary: 'Hold out against waves. Pick upgrades.' },
     { id: 'duel', group: 'Duel', name: 'Duel', icon: 'duel', color: '#37e2d5', summary: 'One on one. Pick your rival.' },
@@ -60,7 +61,7 @@ export const LEVEL_ENEMY_IDS = LEVEL_ENEMIES.map(option => option.id);
 export const UPGRADES = [
     { id: 'faster-recruitment', name: 'Faster recruitment', icon: 'faster-recruitment', category: 'Offense', description: 'Your recruiting is 35% faster, up to its speed limit.',
         apply: mods => { mods.pressure = Math.min(mods.pressure / 0.65, mods.pressure * 2.25); } },
-    { id: 'stronger-rally', name: 'Stronger Rally', icon: 'stronger-rally', category: 'Tactics', description: 'Rally pulls 40% harder and pushes rivals from 50% farther away.',
+    { id: 'stronger-rally', name: 'Stronger Rally', icon: 'stronger-rally', category: 'Tactics', description: 'Rally pulls 40% harder with a 50% wider circle.',
         apply: mods => { mods.rallyRadius *= 1.5; mods.rallyForce *= 1.4; } },
     { id: 'fleet-defense', name: 'Fleet defense', icon: 'fleet-defense', category: 'Defense', description: 'Rivals need 50% more nearby ships to recruit yours.',
         apply: mods => { mods.resist *= 1.5; } },

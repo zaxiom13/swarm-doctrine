@@ -386,12 +386,22 @@ test('Jev entry starts a two-fleet duel and the HUD excludes gray ships from sha
 
 test('the duel basics lesson can be completed', () => {
     begin(index('duel-basics'));
-    for (let attempt = 0; attempt < 25 && game.gameState === 'playing'; attempt++) {
+    for (let attempt = 0; attempt < 30 && game.gameState === 'playing'; attempt++) {
         const target = game.boids.find(b => b.team === 'neutral' && tutorial.progress.neutralRecruits < 6) || game.boids.find(b => b.team !== 'dragon' && b.team !== 'neutral');
         if (!target) { advance(2); break; }
+        game.setRally(true);
+        for (let step = 0; step < 10 && game.gameState === 'playing'; step++) {
+            const mine = game.boids.filter(b => b.team === game.playerTeam);
+            if (!mine.length) break;
+            const anchor = mine.reduce((best, b) => ((b.pos.x - target.pos.x) ** 2 + (b.pos.y - target.pos.y) ** 2 < (best.pos.x - target.pos.x) ** 2 + (best.pos.y - target.pos.y) ** 2 ? b : best));
+            const dx = target.pos.x - anchor.pos.x, dy = target.pos.y - anchor.pos.y, d = Math.hypot(dx, dy);
+            const reach = Math.min(d, game.player.rallyRadius * 0.75);
+            aim(d > 0 ? anchor.pos.x + dx / d * reach : target.pos.x, d > 0 ? anchor.pos.y + dy / d * reach : target.pos.y);
+            advance(0.25);
+        }
+        game.setRally(false);
         aim(target.pos.x, target.pos.y);
-        game.setRally(true); advance(2);
-        game.setRally(false); game.castFreeze(); advance(4);
+        game.castFreeze(); advance(3);
     }
     assert.equal(game.gameState, 'victory', `duel lesson: ${JSON.stringify(tutorial.progress)}`);
 });
@@ -454,4 +464,46 @@ test('consumed Escape closes details without also pausing the match', () => {
     env.document.emit('keydown', { code: 'Escape', target: { tagName: 'BUTTON' } });
     assert.equal(game.gameState, 'playing', 'Escape works while Resume has focus');
     game.quitToMenu();
+});
+
+test('Grand Scale mode: zoomed-out huge arena, 1000+ boids, wheel & pinch zoom, off-screen simulation + culling', () => {
+    game.showTeamSelect('grand');
+    game.selectTeam('dragon');
+    assert.equal(game.gameState, 'playing');
+    assert.equal(game.renderer.zoomable, true);
+    assert.ok(game.renderer.width >= 4000, 'arena is zoomed out on a grand scale');
+    assert.ok(game.boids.length >= 1000, 'spawns over 1000 boids');
+    assert.equal(game.sim.terrain.length, 16);
+
+    // Wheel zoom in and out
+    const initialZoom = game.renderer.zoom;
+    canvas.emit('wheel', { deltaY: -400, clientX: 640, clientY: 360 });
+    assert.ok(game.renderer.zoom > initialZoom, 'scroll wheel zooms in');
+    const zoomed = game.renderer.zoom;
+
+    // Off-screen ships still simulate while renderer culls them
+    const offShip = game.boids.find(b => !game.renderer.isVisible(b.pos.x, b.pos.y, 40));
+    assert.ok(offShip, 'some ships are outside the zoomed viewport');
+    const beforePos = { x: offShip.pos.x, y: offShip.pos.y };
+    game.update(1 / 60);
+    assert.ok(offShip.pos.x !== beforePos.x || offShip.pos.y !== beforePos.y, 'off-screen ship is still simulated');
+    game.renderer.render(game, 0.016);
+    assert.ok(game.renderer.lastCulledShips > 0, 'off-screen ships are culled from rendering');
+    assert.equal(game.renderer.lastRenderedShips + game.renderer.lastCulledShips, game.boids.length);
+
+    // Pinch-to-zoom cancels Rally and adjusts zoom
+    canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 10, button: 0, clientX: 540, clientY: 360 });
+    assert.equal(game.player.rallying, true);
+    canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 11, button: 0, clientX: 740, clientY: 360 });
+    assert.equal(game.player.rallying, false, 'second finger cancels Rally to start pinch');
+    canvas.emit('pointermove', { pointerType: 'touch', pointerId: 11, clientX: 840, clientY: 360 });
+    assert.ok(game.renderer.zoom > zoomed, 'pinching apart zooms in further');
+    canvas.emit('pointerup', { pointerType: 'touch', pointerId: 10 });
+    canvas.emit('pointerup', { pointerType: 'touch', pointerId: 11 });
+
+    // Leaving Grand Scale resets camera & world scale
+    game.quitToMenu();
+    assert.equal(game.renderer.zoomable, false);
+    assert.equal(game.renderer.worldScale, 1);
+    assert.equal(game.renderer.width, 1280);
 });

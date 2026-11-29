@@ -9,6 +9,11 @@
         <circle cx="12" cy="7" r="2.2" fill="currentColor" stroke="none"/>
         <circle cx="18" cy="15" r="2.2" fill="currentColor" stroke="none"/>
         <path d="M7.6 15.1 10.6 9M13.5 8.8l3.2 4.3M8.2 16.7l7.6-1.3"/>
+    {:else if name === 'grand'}
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+        <circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.22"/>
+        <circle cx="8" cy="9" r="1.1" fill="currentColor" stroke="none"/>
+        <circle cx="16" cy="15" r="1.1" fill="currentColor" stroke="none"/>
     {:else if name === 'zen'}
         <circle cx="12" cy="12" r="8.5" stroke-opacity="0.45"/>
         <path d="M4.5 13.5c2.5-2.5 5 2.5 7.5 0s5-2.5 7.5 0"/>

@@ -102,6 +102,36 @@ test('dense compact rendering keeps gray ships visible, caches the grid and skip
     assert.ok(metrics.neutralStrokes > 0);
 });
 
+test('frozen ships keep their team hull color instead of turning blue', () => {
+    const fills: string[] = [];
+    const ctx: any = {
+        ...makeContext(),
+        fill() { fills.push(String(ctx.fillStyle)); },
+    };
+    const renderer = new Renderer({ width: 0, height: 0, getContext: () => ctx });
+    renderer.resize();
+    const red = new Boid(300, 300, 'salamander', rules);
+    const purple = new Boid(340, 300, 'rat', rules);
+    red.stun(10);
+    purple.stun(10);
+    renderer.drawShips([red, purple], team => TEAMS[team]);
+    assert.ok(fills.includes(TEAMS.salamander.color), 'frozen salamander keeps red hull');
+    assert.ok(fills.includes(TEAMS.rat.color), 'frozen rat keeps purple hull');
+    assert.equal(fills.includes('#79d4f2'), false, 'frozen hulls must not be overwritten with solid blue');
+});
+
+test('viewport culling skips off-screen ships when zoomed in', () => {
+    const renderer = new Renderer(makeCanvas());
+    renderer.setWorldScale(3.5, { zoomable: true, maxZoom: 4.5 });
+    renderer.zoomAt(3.5, 195, 422);
+    const inView = new Boid(renderer.cameraX, renderer.cameraY, 'dragon', rules);
+    const offScreenLeft = new Boid(10, 10, 'salamander', rules);
+    const offScreenRight = new Boid(renderer.width - 10, renderer.height - 10, 'phoenix', rules);
+    renderer.drawShips([inView, offScreenLeft, offScreenRight], team => TEAMS[team]);
+    assert.equal(renderer.lastRenderedShips, 1);
+    assert.equal(renderer.lastCulledShips, 2);
+});
+
 // The last build before the shared-simulation rewrite.
 const BASELINE_COMMIT = '08438a4';
 

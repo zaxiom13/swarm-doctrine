@@ -8,7 +8,7 @@ import { AudioSystem } from './audio.ts';
 import type { UIManager } from './ui.svelte.ts';
 import { Renderer } from './renderer.ts';
 import { InputHandler } from './input.ts';
-import { ModeMethods } from './modes.ts';
+import { ModeMethods, GRAND_WORLD_SCALE } from './modes.ts';
 import { DuelMethods } from './duel.ts';
 import { OnlineMethods } from './net/online.ts';
 
@@ -128,8 +128,11 @@ export class Game {
         this.renderer.clearEffects();
         this.accumulator = 0;
         if (this.practice) this.gameMode = 'conquest';
+        const grand = this.gameMode === 'grand' && !this.practice;
+        this.renderer.setWorldScale(grand ? GRAND_WORLD_SCALE : 1, { zoomable: grand, maxZoom: grand ? 4.5 : 1 });
         this.prepareWorld(fresh);
-        this.sim = new Simulation({ width: this.renderer.width, height: this.renderer.height, rules: createRules(ruleOverrides()), random: this.matchRandom() });
+        const modeRules = grand ? { rallyRadius: 260, freezeRadius: 360, duelNeutralCap: 160, duelShipCap: 1400 } : {};
+        this.sim = new Simulation({ width: this.renderer.width, height: this.renderer.height, rules: createRules({ ...ruleOverrides(), ...modeRules }), random: this.matchRandom() });
         if (this.practice) this.tutorial.setupArena();
         else this.setupMode();
         this.peakPlayerCount = this.sim.count(this.playerTeam);
@@ -199,6 +202,7 @@ export class Game {
         this.disposeRival();
         this.resetHeldInput();
         this.practice = false;
+        this.renderer.setWorldScale(1, { zoomable: false });
         this.gameState = 'menu';
         this.ui.showScreen('main-menu');
     }
