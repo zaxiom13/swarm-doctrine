@@ -74,15 +74,15 @@ test('player Freeze: half the group, 270px boundary, pause-safe timers, recharge
     game.setRally(true);
     game.castFreeze();
     assert.deepEqual([near.frozen, spared.frozen, second.frozen, outside.frozen, ally.frozen], [true, false, true, false, false]);
-    assert.equal(near.freezeRemaining, 10);
+    assert.equal(near.freezeRemaining, 5);
     assert.equal(game.player.freezeCooldown, 10);
     assert.equal(game.player.rallying, false);
     game.pause(); game.update(5);
-    assert.equal(near.freezeRemaining, 10);
+    assert.equal(near.freezeRemaining, 5);
     game.resume();
     tutorial.update = () => {};
     advance(1);
-    assert.ok(Math.abs(near.freezeRemaining - 9) < 0.01);
+    assert.ok(Math.abs(near.freezeRemaining - 4) < 0.01);
     const frozenAt = { ...near.pos };
     advance(2);
     assert.deepEqual({ x: near.pos.x, y: near.pos.y }, { x: frozenAt.x, y: frozenAt.y }, 'frozen ships do not drift');
@@ -330,7 +330,7 @@ test('duels: shared rules, bounded gray ships, symmetric Freeze and pause handli
     for (const b of [ally, spared, gray]) b.pos.set(300, 300);
     game.boids.filter(b => b.team === game.playerTeam && b !== ally && b !== spared).forEach(b => b.pos.set(1200, 700));
     rival.apply({ type: 'freeze', x: 300, y: 300 });
-    assert.equal(ally.freezeRemaining, 10, 'the rival Freeze works while the player recharges');
+    assert.equal(ally.freezeRemaining, 5, 'the rival Freeze works while the player recharges');
     assert.equal(spared.freezeRemaining, 0);
     assert.equal(gray.freezeRemaining, 0);
     assert.equal(rival.freezeCooldown, 10);

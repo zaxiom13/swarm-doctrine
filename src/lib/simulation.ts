@@ -125,8 +125,16 @@ export class Simulation {
         this.time += dt;
         for (const commander of Object.values(this.commanders)) commander.step(dt);
         for (const boid of this.boids) {
-            boid.freezeRemaining = Math.max(0, boid.freezeRemaining - dt);
-            boid.frozen = boid.freezeRemaining > 0;
+            if (boid.freezeRemaining > 0) {
+                boid.freezeRemaining = Math.max(0, boid.freezeRemaining - dt);
+                if (boid.freezeRemaining === 0) {
+                    boid.frozen = false;
+                    boid.freezeImmunity = rules.freezeImmunity;
+                }
+            } else {
+                boid.frozen = false;
+                if (boid.freezeImmunity > 0) boid.freezeImmunity = Math.max(0, boid.freezeImmunity - dt);
+            }
             if (boid.slowMultiplier < 1) boid.slowMultiplier = Math.min(1, boid.slowMultiplier + dt * 2);
         }
         this.applyTerrain();
@@ -242,7 +250,7 @@ export class Simulation {
 
     /** What one team's controller may see: its fleet, rivals, gray ships, terrain and controls. */
     snapshotFor(team) {
-        const point = boid => ({ x: clamp(boid.pos.x, 0, this.width), y: clamp(boid.pos.y, 0, this.height), ...(boid.frozen ? { frozen: true } : {}) });
+        const point = boid => ({ x: clamp(boid.pos.x, 0, this.width), y: clamp(boid.pos.y, 0, this.height), ...(boid.frozen ? { frozen: true } : {}), ...(boid.freezeImmunity > 0 ? { immune: true } : {}) });
         const commander = this.commander(team);
         const allies = [], rivals = [], neutrals = [];
         for (const boid of this.boids) (boid.team === team ? allies : boid.team === 'neutral' ? neutrals : rivals).push(point(boid));
@@ -276,7 +284,7 @@ export class Simulation {
             width: this.width, height: this.height, time: this.time, rules: { ...this.rules }, teams: this.teams, mods: this.mods,
             terrain: this.terrain.map(field => field.toJSON()),
             commanders: Object.values(this.commanders).map(commander => commander.toJSON()),
-            boids: this.boids.map(b => [b.team, b.pos.x, b.pos.y, b.vel.x, b.vel.y, b.conversionPressure, b.conversionCooldown, b.freezeRemaining, b.slowMultiplier, b.agility]),
+            boids: this.boids.map(b => [b.team, b.pos.x, b.pos.y, b.vel.x, b.vel.y, b.conversionPressure, b.conversionCooldown, b.freezeRemaining, b.slowMultiplier, b.agility, b.freezeImmunity]),
         };
     }
 
@@ -286,10 +294,10 @@ export class Simulation {
         sim.setTeams(data.teams);
         for (const [team, mods] of Object.entries(data.mods)) sim.setModifiers(team, mods);
         sim.setTerrain(data.terrain);
-        for (const [team, x, y, vx, vy, pressure, cooldown, freeze, slow, agility] of data.boids) {
+        for (const [team, x, y, vx, vy, pressure, cooldown, freeze, slow, agility, immunity = 0] of data.boids) {
             const boid = sim.addBoid(x, y, team);
             boid.vel.set(vx, vy);
-            Object.assign(boid, { conversionPressure: pressure, conversionCooldown: cooldown, freezeRemaining: freeze, frozen: freeze > 0, slowMultiplier: slow, agility });
+            Object.assign(boid, { conversionPressure: pressure, conversionCooldown: cooldown, freezeRemaining: freeze, frozen: freeze > 0, freezeImmunity: immunity, slowMultiplier: slow, agility });
         }
         for (const commander of data.commanders) sim.commander(commander.team).restore(commander);
         return sim;

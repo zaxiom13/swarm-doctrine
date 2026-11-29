@@ -25,7 +25,7 @@ test('Freeze stops every other eligible rival, includes its boundary, spares all
     const result = me.freeze(640, 350);
     assert.deepEqual([edge.frozen, spared.frozen, second.frozen, outside.frozen, ally.frozen, gray.frozen], [true, false, true, false, false, false]);
     assert.equal(result.eligible.length, 3);
-    assert.equal(edge.freezeRemaining, 10);
+    assert.equal(edge.freezeRemaining, 5);
     assert.equal(me.freezeCooldown, 10);
     assert.equal(me.rallying, false, 'a successful Freeze releases Rally');
     assert.equal(me.coolOff, 0, 'and skips the recruit cool-off');
@@ -170,4 +170,37 @@ test('Rally only pulls allied ships inside rallyRadius, not across the entire ar
     sim.setModifiers('dragon', { rallyRadius: 2.5 });
     me.steer(outside);
     assert.ok(Math.hypot(outside.acc.x, outside.acc.y) > 0, 'ally inside expanded rallyRadius is pulled');
+});
+
+test('Freeze skips already-frozen ships and grants per-ship thaw immunity', () => {
+    const sim = world();
+    sim.setTeams(['dragon', 'salamander', 'phoenix']);
+    const target = sim.addBoid(500, 360, 'dragon');
+    const rivalA = sim.commander('salamander');
+    const rivalB = sim.commander('phoenix');
+
+    // First rival freezes the target for 5s
+    assert.ok(rivalA.freeze(500, 360));
+    assert.equal(target.frozen, true);
+    assert.equal(target.freezeRemaining, 5);
+
+    // Advance 2s; second rival tries to re-freeze the already-frozen ship -> skipped, charge kept
+    for (let i = 0; i < 120; i++) sim.step();
+    const remBefore = target.freezeRemaining;
+    assert.equal(rivalB.freeze(500, 360), null, 'already-frozen ship is skipped');
+    assert.equal(rivalB.freezeCooldown, 0, 'miss keeps charge');
+    assert.equal(target.freezeRemaining, remBefore, 'freeze timer is not refreshed');
+
+    // Advance 3.1s so the ship thaws -> gains per-ship thaw immunity
+    for (let i = 0; i < 186; i++) sim.step();
+    assert.equal(target.frozen, false);
+    assert.ok(target.freezeImmunity > 0, 'ship has thaw immunity after unfreezing');
+    assert.equal(rivalB.freeze(target.pos.x, target.pos.y), null, 'immune ship cannot be chain-frozen');
+    assert.equal(target.frozen, false);
+
+    // After thaw immunity expires (6s), ship can be frozen again
+    for (let i = 0; i < 370; i++) sim.step();
+    assert.equal(target.freezeImmunity, 0);
+    assert.ok(rivalB.freeze(target.pos.x, target.pos.y), 'ship can be frozen again after immunity expires');
+    assert.equal(target.frozen, true);
 });

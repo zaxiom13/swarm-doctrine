@@ -49,9 +49,12 @@ export function chooseHardBotAction(snapshot, second, style = 0) {
     const own = densestPoint(allies, rallyRadius * 0.75, centroid(allies));
 
     if (!(snapshot.freeze?.cooldown > 0)) {
-        const focus = densestPoint(rivals, freezeRadius, centroid(rivals));
-        const covered = rivals.filter(u => !u.frozen && (u.x - focus.x) ** 2 + (u.y - focus.y) ** 2 <= freezeRadius ** 2).length;
-        if (covered >= 3) return { type: 'freeze', x: focus.x, y: focus.y };
+        const freezable = rivals.filter(u => !u.frozen && !u.immune);
+        if (freezable.length >= 3) {
+            const focus = densestPoint(freezable, freezeRadius, centroid(freezable));
+            const covered = freezable.filter(u => (u.x - focus.x) ** 2 + (u.y - focus.y) ** 2 <= freezeRadius ** 2).length;
+            if (covered >= 3) return { type: 'freeze', x: focus.x, y: focus.y };
+        }
     }
 
     const recruiter = style === 1 && neutrals.length >= 8 && allies.length < rivals.length;
@@ -59,9 +62,9 @@ export function chooseHardBotAction(snapshot, second, style = 0) {
     const patient = style === 2;
     const engage = conversionRadius * (patient ? 3.2 : 2.3);
     const dist = Math.hypot(goal.x - own.x, goal.y - own.y);
-    const rivalsNear = rivals.some(u => !u.frozen && (u.x - own.x) ** 2 + (u.y - own.y) ** 2 < (rallyRadius * 1.1) ** 2);
-    const period = !rivalsNear && dist > rallyRadius ? 2 : (patient ? 4 : 3);
-    if (dist > engage && second % period === 0) {
+    const fighting = rivals.filter(u => !u.frozen && (u.x - own.x) ** 2 + (u.y - own.y) ** 2 < (conversionRadius * 1.4) ** 2).length >= 3;
+    const period = patient ? 4 : 3;
+    if (dist > engage && !fighting && second % period === 0) {
         const routed = safeRallyPoint(own, goal, terrain);
         return { type: 'rally', ...stepWithinRally(own, routed, rallyRadius), holdSeconds: 1 };
     }

@@ -66,12 +66,15 @@ export class Commander {
         this.sim.emit({ type: 'release', team: this.team });
     }
 
-    /** Freezes every other ship among eligible rivals. A miss keeps the charge. */
+    /** Freezes every other ship among eligible (unfrozen, non-immune) rivals. A miss keeps the charge. */
     freeze(x, y) {
         if (this.freezeWait > 0) return null;
         const radius = this.freezeRadius;
         const radiusSq = radius * radius;
-        const eligible = this.sim.boids.filter(b => b.team !== this.team && b.team !== 'neutral' && (b.pos.x - x) ** 2 + (b.pos.y - y) ** 2 <= radiusSq);
+        const eligible = this.sim.boids.filter(b =>
+            b.team !== this.team && b.team !== 'neutral' && !b.frozen && b.freezeImmunity <= 0 &&
+            (b.pos.x - x) ** 2 + (b.pos.y - y) ** 2 <= radiusSq
+        );
         const step = Math.max(1, Math.round(1 / this.sim.rules.freezeFraction));
         const victims = eligible.filter((_, index) => index % step === 0);
         if (!victims.length) {

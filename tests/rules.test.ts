@@ -50,7 +50,7 @@ test('createRules ignores unknown and non-finite overrides', () => {
 });
 
 test('rules text and fingerprints follow the numbers', () => {
-    assert.match(describeRules(DEFAULT_RULES).freeze, /half the rivals within 270px for 10s/);
+    assert.match(describeRules(DEFAULT_RULES).freeze, /half the rivals within 270px for 5s/);
     assert.match(describeRules(createRules({ freezeRadius: 350, freezeDuration: 7 }), { unit: 10 }).freeze, /35 units for 7s/);
     assert.match(rulesSentence(DEFAULT_RULES), /locked for the first 15s/);
     assert.equal(rulesHash(DEFAULT_RULES), rulesHash(createRules()));
