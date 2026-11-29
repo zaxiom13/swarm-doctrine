@@ -78,6 +78,7 @@ export const ModeMethods = {
             sim.spawnNeutrals(GRAND_NEUTRALS);
             const seed = this.world?.seed ?? 0;
             this.levelRivals = teams.slice(1).map((team, index) => ({ team, bot: createRival('duel-hard', { style: (seed + index) % 3 }) }));
+            this.staggerRivalFreezes();
             this.levelClock = 1;
             this.levelSecond = 0;
             this.nextMilestone = Math.max(0.5, sim.count(this.playerTeam) / sim.boids.length + 0.1);
@@ -91,10 +92,26 @@ export const ModeMethods = {
         if (this.gameMode === 'levels' && this.levelEnemies !== 'passive') {
             const seed = this.world?.seed ?? 0;
             this.levelRivals = teams.slice(1).map((team, index) => ({ team, bot: createRival('duel-hard', { style: (seed + index) % 3 }) }));
+            this.staggerRivalFreezes();
             this.levelClock = 1;
             this.levelSecond = 0;
         }
         this.nextMilestone = Math.max(0.5, sim.count(this.playerTeam) / sim.boids.length + 0.1);
+    },
+
+    /** Staggers initial AI Freeze timers so multiple rivals don't all cast at once when lockout ends. */
+    staggerRivalFreezes(this: Game) {
+        if (!this.levelRivals?.length) return;
+        const sim = this.sim;
+        const order = [...this.levelRivals];
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(sim.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        order.forEach(({ team }, slot) => {
+            const delay = slot * (8 + sim.random() * 8) + sim.random() * 5;
+            sim.commander(team).freezeCooldown = sim.rules.freezeLockout + delay;
+        });
     },
 
     updateModeBefore(this: Game, dt) {
@@ -104,7 +121,21 @@ export const ModeMethods = {
             while (this.levelClock >= 1) {
                 this.levelClock -= 1;
                 const second = this.levelSecond++;
-                for (const { team, bot } of this.levelRivals) if (this.sim.counts[team] > 0) bot.tick(this.sim, team, second);
+                for (const { team, bot } of this.levelRivals) {
+                    if (this.sim.counts[team] <= 0) continue;
+                    const cmd = this.sim.commander(team);
+                    const prevCooldown = cmd.freezeCooldown;
+                    bot.tick(this.sim, team, second);
+                    if (cmd.freezeCooldown > prevCooldown) {
+                        // Add a random inter-AI gap (6–16s) so other rivals never freeze at the same moment.
+                        const gap = 6 + this.sim.random() * 10;
+                        for (const other of this.levelRivals) {
+                            if (other.team === team) continue;
+                            const otherCmd = this.sim.commander(other.team);
+                            if (otherCmd.freezeCooldown < gap) otherCmd.freezeCooldown = gap + this.sim.random() * 5;
+                        }
+                    }
+                }
             }
         }
         if (this.gameMode === 'zen' || (this.practice && this.tutorial.lesson.evolving)) {

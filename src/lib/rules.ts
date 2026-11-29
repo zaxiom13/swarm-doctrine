@@ -32,7 +32,7 @@ export const DEFAULT_RULES = Object.freeze({
     freezeRadius: 270,
     freezeDuration: 5,
     freezeImmunity: 6,
-    freezeCooldown: 10,
+    freezeCooldown: 45,
     freezeLockout: 15,
     freezeFraction: 0.5,
 

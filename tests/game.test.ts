@@ -75,7 +75,7 @@ test('player Freeze: half the group, 270px boundary, pause-safe timers, recharge
     game.castFreeze();
     assert.deepEqual([near.frozen, spared.frozen, second.frozen, outside.frozen, ally.frozen], [true, false, true, false, false]);
     assert.equal(near.freezeRemaining, 5);
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(game.player.freezeCooldown, 45);
     assert.equal(game.player.rallying, false);
     game.pause(); game.update(5);
     assert.equal(near.freezeRemaining, 5);
@@ -86,7 +86,7 @@ test('player Freeze: half the group, 270px boundary, pause-safe timers, recharge
     const frozenAt = { ...near.pos };
     advance(2);
     assert.deepEqual({ x: near.pos.x, y: near.pos.y }, { x: frozenAt.x, y: frozenAt.y }, 'frozen ships do not drift');
-    advance(7.1);
+    advance(42.1);
     assert.equal(game.player.freezeCooldown, 0);
     assert.equal(near.frozen, false);
     delete tutorial.update;
@@ -107,7 +107,7 @@ test('every fresh mode shares the 15-second Freeze lockout', () => {
     game.gameTime = 14.99; game.input.pressFreeze();
     assert.equal(game.input.freezeAiming, false);
     game.gameTime = 15; game.castFreeze();
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(game.player.freezeCooldown, 45);
     assert.ok(game.boids.some(b => b.team !== 'dragon' && b.frozen));
 });
 
@@ -120,7 +120,7 @@ test('touch: two-step Freeze aim, no accidental Rally, multi-touch isolation, ca
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 1, button: 0, clientX: 870, clientY: 317 });
     assert.equal(game.input.freezeAiming, false);
     assert.equal(game.player.rallying, false);
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(game.player.freezeCooldown, 45);
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 2, button: 0, clientX: 300, clientY: 300 });
     assert.equal(game.player.rallying, true);
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 3, button: 0, clientX: 900, clientY: 500 });
@@ -333,7 +333,7 @@ test('duels: shared rules, bounded gray ships, symmetric Freeze and pause handli
     assert.equal(ally.freezeRemaining, 5, 'the rival Freeze works while the player recharges');
     assert.equal(spared.freezeRemaining, 0);
     assert.equal(gray.freezeRemaining, 0);
-    assert.equal(rival.freezeCooldown, 10);
+    assert.equal(rival.freezeCooldown, 45);
 
     rival.apply({ type: 'rally', x: 400, y: 400, holdSeconds: 1 });
     rival.apply({ type: 'wait' });
@@ -506,4 +506,25 @@ test('Grand Scale mode: zoomed-out huge arena, 1000+ boids, wheel & pinch zoom, 
     assert.equal(game.renderer.zoomable, false);
     assert.equal(game.renderer.worldScale, 1);
     assert.equal(game.renderer.width, 1280);
+});
+
+test('AI rivals have staggered Freeze timers and add a random delay between casts', () => {
+    game.showTeamSelect('grand');
+    game.selectTeam('dragon');
+    const cooldowns = game.levelRivals.map(({ team }) => game.sim.commander(team).freezeCooldown);
+    assert.equal(cooldowns.length, 3);
+    assert.ok(cooldowns.every(c => c >= game.rules.freezeLockout), 'all rivals respect initial lockout');
+    assert.ok(new Set(cooldowns.map(c => Math.round(c))).size >= 2, 'rivals are staggered rather than synced');
+
+    // When one AI casts Freeze, other ready AIs get pushed back by a random gap (>= 6s)
+    game.sim.step();
+    game.sim.time = 20;
+    for (const { team } of game.levelRivals) game.sim.commander(team).freezeCooldown = 0;
+    game.levelClock = 1;
+    game.updateModeBefore(0);
+    const after = game.levelRivals.map(({ team }) => game.sim.commander(team).freezeCooldown);
+    const castCount = after.filter(c => c >= 44).length;
+    assert.equal(castCount, 1, 'at most one AI casts Freeze on the same tick');
+    assert.ok(after.filter(c => c < 44).every(c => c >= 6), 'other AIs are delayed by at least 6s');
+    game.quitToMenu();
 });

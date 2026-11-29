@@ -26,7 +26,7 @@ test('Freeze stops every other eligible rival, includes its boundary, spares all
     assert.deepEqual([edge.frozen, spared.frozen, second.frozen, outside.frozen, ally.frozen, gray.frozen], [true, false, true, false, false, false]);
     assert.equal(result.eligible.length, 3);
     assert.equal(edge.freezeRemaining, 5);
-    assert.equal(me.freezeCooldown, 10);
+    assert.equal(me.freezeCooldown, 45);
     assert.equal(me.rallying, false, 'a successful Freeze releases Rally');
     assert.equal(me.coolOff, 0, 'and skips the recruit cool-off');
 });
@@ -48,7 +48,7 @@ test('one team’s Freeze cooldown never blocks another team (regression)', () =
     sim.addBoid(100, 100, 'salamander');
     sim.addBoid(700, 400, 'dragon');
     assert.ok(sim.commander('dragon').freeze(100, 100));
-    assert.equal(sim.commander('dragon').freezeCooldown, 10);
+    assert.equal(sim.commander('dragon').freezeCooldown, 45);
     assert.ok(sim.commander('salamander').freeze(700, 400), 'the rival can still cast');
 });
 
