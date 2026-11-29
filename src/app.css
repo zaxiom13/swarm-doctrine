@@ -1108,6 +1108,26 @@ h2:focus { outline: none; }
     pointer-events: none;
 }
 
+.zoom-controls {
+    position: fixed;
+    z-index: 30;
+    right: calc(12px + var(--safe-right));
+    bottom: calc(20px + var(--safe-bottom));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.zoom-controls .chip-icon {
+    font: 700 20px var(--display);
+    line-height: 1;
+}
+.zoom-readout {
+    min-width: 58px;
+    justify-content: center;
+    font: 700 13px var(--display);
+    font-variant-numeric: tabular-nums;
+}
+
 /* Dialogs ----------------------------------------------------------------- */
 
 .overlay {

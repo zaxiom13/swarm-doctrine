@@ -66,12 +66,15 @@ export class Commander {
         this.sim.emit({ type: 'release', team: this.team });
     }
 
-    /** Freezes every other ship among eligible rivals. A miss keeps the charge. */
+    /** Freezes every other ship among eligible (unfrozen, non-immune) rivals. A miss keeps the charge. */
     freeze(x, y) {
         if (this.freezeWait > 0) return null;
         const radius = this.freezeRadius;
         const radiusSq = radius * radius;
-        const eligible = this.sim.boids.filter(b => b.team !== this.team && b.team !== 'neutral' && (b.pos.x - x) ** 2 + (b.pos.y - y) ** 2 <= radiusSq);
+        const eligible = this.sim.boids.filter(b =>
+            b.team !== this.team && b.team !== 'neutral' && !b.frozen && b.freezeImmunity <= 0 &&
+            (b.pos.x - x) ** 2 + (b.pos.y - y) ** 2 <= radiusSq
+        );
         const step = Math.max(1, Math.round(1 / this.sim.rules.freezeFraction));
         const victims = eligible.filter((_, index) => index % step === 0);
         if (!victims.length) {
@@ -112,15 +115,16 @@ export class Commander {
         }
     }
 
-    /** Rally pulls this team's ships and pushes nearby rival ships away. */
+    /** Rally pulls this team's ships within rallyRadius and pushes nearby rival ships away. */
     steer(boid) {
         const rules = this.sim.rules;
+        const radiusSq = this.rallyRadius * this.rallyRadius;
         if (boid.team === this.team) {
-            if (this.rallying) boid.applyForce(boid.rallyTowards(this.target, rules, rules.rallyAttractForce * this.mods.rallyForce));
-            else if (this.settle > 0) boid.applyForce(boid.rallyTowards(this.target, rules, 0.7));
+            if ((this.rallying || this.settle > 0) && boid.pos.distSq(this.target) <= radiusSq) {
+                boid.applyForce(boid.rallyTowards(this.target, rules, this.rallying ? rules.rallyAttractForce * this.mods.rallyForce : 0.7));
+            }
         } else if (this.rallying && boid.team !== 'neutral') {
-            const radius = this.rallyRadius;
-            if (boid.pos.distSq(this.target) < radius * radius) {
+            if (boid.pos.distSq(this.target) < radiusSq) {
                 boid.applyForce(boid.fleePoint(this.target, rules.rallyRepelForce, rules.maxSpeed * 0.8, rules, this.sim.random));
             }
         }

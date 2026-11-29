@@ -43,7 +43,7 @@ test('the rules in the prompt come from the snapshot, never from stale text', ()
     assert.match(text, /recharges in 12s/);
     assert.equal(/prefer|only freeze|exploit|avoid/i.test(text), false, 'no tactical coaching');
     const real = createDuelArena({ seed: 3 }).sim.snapshotFor('salamander');
-    assert.match(buildDecisionRequest(real).questions.action.instructions, /within 27 units for 10s/);
+    assert.match(buildDecisionRequest(real).questions.action.instructions, /within 27 units for 5s/);
 });
 
 test('batched requests share the arena once and ask one question per fleet', () => {

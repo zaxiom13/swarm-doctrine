@@ -31,6 +31,22 @@ export function buildWorld(seed, level = 4, width = 1280, height = 720) {
     return { seed: seed >>> 0, name: NAMES[Math.floor(random() * NAMES.length)], terrain
         };
 }
+const GRAND_NAMES = ['Outer Expanse', 'Sovereign Basin', 'Deep Frontier', 'Celestial Gulf', 'Starfall Theater', 'The Vast Meridian'];
+export function buildGrandWorld(seed, width = 4480, height = 2520) {
+    const random = randomFrom(seed);
+    const slots = [
+        [0.34, 0.24], [0.66, 0.24],
+        [0.24, 0.50], [0.50, 0.50], [0.76, 0.50],
+        [0.34, 0.76], [0.66, 0.76],
+    ];
+    for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+    const terrain = slots.slice(0, 6).map(([x, y], i) => {
+        const type = i === 0 ? 'blackHole' : (random() < 0.5 ? 'slowZone' : 'asteroid');
+        const radius = type === 'blackHole' ? 42 + random() * 18 : 105 + random() * 45;
+        return { type, x: x * width, y: y * height, radius, id: `grand-terrain-${i}` };
+    });
+    return { seed: seed >>> 0, name: GRAND_NAMES[Math.floor(random() * GRAND_NAMES.length)], terrain };
+}
 export function validCheckpoint(value) {
     return value && Number.isSafeInteger(value.level) && value.level >= 1 && value.level <= 100000 &&
         Number.isInteger(value.seed) && value.seed >= 0 && value.seed <= 0xffffffff &&

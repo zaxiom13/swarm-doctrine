@@ -13,6 +13,7 @@ export class Boid {
     declare justConverted: boolean;
     declare frozen: boolean;
     declare freezeRemaining: number;
+    declare freezeImmunity: number;
     declare slowMultiplier: number;
     declare agility: number;
     declare size: number;
@@ -40,6 +41,7 @@ export class Boid {
         this.justConverted = false;
         this.frozen = false;
         this.freezeRemaining = 0;
+        this.freezeImmunity = 0;
         this.slowMultiplier = 1;
         this.agility = 0.9 + random() * 0.2;
         this.size = rules.shipSize * (0.95 + random() * 0.1);
@@ -173,6 +175,7 @@ export class Boid {
         this.team = team;
         this.frozen = false;
         this.freezeRemaining = 0;
+        this.freezeImmunity = 0;
         this.conversionPressure = 0;
         this.conversionCooldown = rules.conversionCooldownTicks;
         this.justConverted = true;

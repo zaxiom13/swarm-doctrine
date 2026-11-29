@@ -57,6 +57,8 @@ export class UIManager {
     coachOpen = $state(false);
     duel = $state(false);
     practice = $state(false);
+    zoomable = $state(false);
+    zoomLabel = $state('1.0×');
     timer = $state('00:00');
     scoreText = $state('0');
     youCount = $state(0);
@@ -348,6 +350,8 @@ export class UIManager {
         globalThis.document?.documentElement.style.setProperty('--player-color', game.palette(game.playerTeam).color);
         this.duel = duel;
         this.practice = game.practice;
+        this.zoomable = Boolean(game.renderer?.zoomable);
+        this.refreshZoom();
         this.rivalStatus = '';
         this.reconnectVisible = false;
         this.shareLabel = game.practice ? `Lesson ${game.tutorial.index + 1}` : 'Your share';
@@ -426,6 +430,15 @@ export class UIManager {
     }
 
     toggleFreeze() { this.game.input.pressFreeze(); }
+
+    refreshZoom() {
+        const z = this.game?.renderer?.zoom ?? 1;
+        this.zoomLabel = `${z.toFixed(1)}×`;
+    }
+
+    zoomIn() { this.game?.renderer?.zoomAt(1.3); this.refreshZoom(); }
+    zoomOut() { this.game?.renderer?.zoomAt(1 / 1.3); this.refreshZoom(); }
+    resetZoom() { this.game?.renderer?.resetCamera(); this.refreshZoom(); }
 
     toggleCoach() { this.setCoachOpen(!this.coachOpen); }
 

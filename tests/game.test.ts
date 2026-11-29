@@ -74,19 +74,19 @@ test('player Freeze: half the group, 270px boundary, pause-safe timers, recharge
     game.setRally(true);
     game.castFreeze();
     assert.deepEqual([near.frozen, spared.frozen, second.frozen, outside.frozen, ally.frozen], [true, false, true, false, false]);
-    assert.equal(near.freezeRemaining, 10);
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(near.freezeRemaining, 5);
+    assert.equal(game.player.freezeCooldown, 45);
     assert.equal(game.player.rallying, false);
     game.pause(); game.update(5);
-    assert.equal(near.freezeRemaining, 10);
+    assert.equal(near.freezeRemaining, 5);
     game.resume();
     tutorial.update = () => {};
     advance(1);
-    assert.ok(Math.abs(near.freezeRemaining - 9) < 0.01);
+    assert.ok(Math.abs(near.freezeRemaining - 4) < 0.01);
     const frozenAt = { ...near.pos };
     advance(2);
     assert.deepEqual({ x: near.pos.x, y: near.pos.y }, { x: frozenAt.x, y: frozenAt.y }, 'frozen ships do not drift');
-    advance(7.1);
+    advance(42.1);
     assert.equal(game.player.freezeCooldown, 0);
     assert.equal(near.frozen, false);
     delete tutorial.update;
@@ -107,7 +107,7 @@ test('every fresh mode shares the 15-second Freeze lockout', () => {
     game.gameTime = 14.99; game.input.pressFreeze();
     assert.equal(game.input.freezeAiming, false);
     game.gameTime = 15; game.castFreeze();
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(game.player.freezeCooldown, 45);
     assert.ok(game.boids.some(b => b.team !== 'dragon' && b.frozen));
 });
 
@@ -120,7 +120,7 @@ test('touch: two-step Freeze aim, no accidental Rally, multi-touch isolation, ca
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 1, button: 0, clientX: 870, clientY: 317 });
     assert.equal(game.input.freezeAiming, false);
     assert.equal(game.player.rallying, false);
-    assert.equal(game.player.freezeCooldown, 10);
+    assert.equal(game.player.freezeCooldown, 45);
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 2, button: 0, clientX: 300, clientY: 300 });
     assert.equal(game.player.rallying, true);
     canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 3, button: 0, clientX: 900, clientY: 500 });
@@ -330,10 +330,10 @@ test('duels: shared rules, bounded gray ships, symmetric Freeze and pause handli
     for (const b of [ally, spared, gray]) b.pos.set(300, 300);
     game.boids.filter(b => b.team === game.playerTeam && b !== ally && b !== spared).forEach(b => b.pos.set(1200, 700));
     rival.apply({ type: 'freeze', x: 300, y: 300 });
-    assert.equal(ally.freezeRemaining, 10, 'the rival Freeze works while the player recharges');
+    assert.equal(ally.freezeRemaining, 5, 'the rival Freeze works while the player recharges');
     assert.equal(spared.freezeRemaining, 0);
     assert.equal(gray.freezeRemaining, 0);
-    assert.equal(rival.freezeCooldown, 10);
+    assert.equal(rival.freezeCooldown, 45);
 
     rival.apply({ type: 'rally', x: 400, y: 400, holdSeconds: 1 });
     rival.apply({ type: 'wait' });
@@ -386,12 +386,22 @@ test('Jev entry starts a two-fleet duel and the HUD excludes gray ships from sha
 
 test('the duel basics lesson can be completed', () => {
     begin(index('duel-basics'));
-    for (let attempt = 0; attempt < 25 && game.gameState === 'playing'; attempt++) {
+    for (let attempt = 0; attempt < 30 && game.gameState === 'playing'; attempt++) {
         const target = game.boids.find(b => b.team === 'neutral' && tutorial.progress.neutralRecruits < 6) || game.boids.find(b => b.team !== 'dragon' && b.team !== 'neutral');
         if (!target) { advance(2); break; }
+        game.setRally(true);
+        for (let step = 0; step < 10 && game.gameState === 'playing'; step++) {
+            const mine = game.boids.filter(b => b.team === game.playerTeam);
+            if (!mine.length) break;
+            const anchor = mine.reduce((best, b) => ((b.pos.x - target.pos.x) ** 2 + (b.pos.y - target.pos.y) ** 2 < (best.pos.x - target.pos.x) ** 2 + (best.pos.y - target.pos.y) ** 2 ? b : best));
+            const dx = target.pos.x - anchor.pos.x, dy = target.pos.y - anchor.pos.y, d = Math.hypot(dx, dy);
+            const reach = Math.min(d, game.player.rallyRadius * 0.75);
+            aim(d > 0 ? anchor.pos.x + dx / d * reach : target.pos.x, d > 0 ? anchor.pos.y + dy / d * reach : target.pos.y);
+            advance(0.25);
+        }
+        game.setRally(false);
         aim(target.pos.x, target.pos.y);
-        game.setRally(true); advance(2);
-        game.setRally(false); game.castFreeze(); advance(4);
+        game.castFreeze(); advance(3);
     }
     assert.equal(game.gameState, 'victory', `duel lesson: ${JSON.stringify(tutorial.progress)}`);
 });
@@ -453,5 +463,69 @@ test('consumed Escape closes details without also pausing the match', () => {
     assert.equal(game.gameState, 'paused', 'button shortcuts remain owned by the button');
     env.document.emit('keydown', { code: 'Escape', target: { tagName: 'BUTTON' } });
     assert.equal(game.gameState, 'playing', 'Escape works while Resume has focus');
+    game.quitToMenu();
+});
+
+test('Grand Scale mode: zoomed-out huge arena, 1000+ boids, wheel & pinch zoom, off-screen simulation + culling', () => {
+    game.showTeamSelect('grand');
+    game.selectTeam('dragon');
+    assert.equal(game.gameState, 'playing');
+    assert.equal(game.renderer.zoomable, true);
+    assert.ok(game.renderer.width >= 4000, 'arena is zoomed out on a grand scale');
+    assert.ok(game.boids.length >= 1000, 'spawns over 1000 boids');
+    assert.equal(game.sim.terrain.length, 6);
+    assert.ok(game.sim.terrain.filter(t => t.type === 'blackHole').length <= 1, 'Grand Scale keeps obstacles uncluttered');
+
+    // Wheel zoom in and out
+    const initialZoom = game.renderer.zoom;
+    canvas.emit('wheel', { deltaY: -400, clientX: 640, clientY: 360 });
+    assert.ok(game.renderer.zoom > initialZoom, 'scroll wheel zooms in');
+    const zoomed = game.renderer.zoom;
+
+    // Off-screen ships still simulate while renderer culls them
+    const offShip = game.boids.find(b => !game.renderer.isVisible(b.pos.x, b.pos.y, 40));
+    assert.ok(offShip, 'some ships are outside the zoomed viewport');
+    const beforePos = { x: offShip.pos.x, y: offShip.pos.y };
+    game.update(1 / 60);
+    assert.ok(offShip.pos.x !== beforePos.x || offShip.pos.y !== beforePos.y, 'off-screen ship is still simulated');
+    game.renderer.render(game, 0.016);
+    assert.ok(game.renderer.lastCulledShips > 0, 'off-screen ships are culled from rendering');
+    assert.equal(game.renderer.lastRenderedShips + game.renderer.lastCulledShips, game.boids.length);
+
+    // Pinch-to-zoom cancels Rally and adjusts zoom
+    canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 10, button: 0, clientX: 540, clientY: 360 });
+    assert.equal(game.player.rallying, true);
+    canvas.emit('pointerdown', { pointerType: 'touch', pointerId: 11, button: 0, clientX: 740, clientY: 360 });
+    assert.equal(game.player.rallying, false, 'second finger cancels Rally to start pinch');
+    canvas.emit('pointermove', { pointerType: 'touch', pointerId: 11, clientX: 840, clientY: 360 });
+    assert.ok(game.renderer.zoom > zoomed, 'pinching apart zooms in further');
+    canvas.emit('pointerup', { pointerType: 'touch', pointerId: 10 });
+    canvas.emit('pointerup', { pointerType: 'touch', pointerId: 11 });
+
+    // Leaving Grand Scale resets camera & world scale
+    game.quitToMenu();
+    assert.equal(game.renderer.zoomable, false);
+    assert.equal(game.renderer.worldScale, 1);
+    assert.equal(game.renderer.width, 1280);
+});
+
+test('AI rivals have staggered Freeze timers and add a random delay between casts', () => {
+    game.showTeamSelect('grand');
+    game.selectTeam('dragon');
+    const cooldowns = game.levelRivals.map(({ team }) => game.sim.commander(team).freezeCooldown);
+    assert.equal(cooldowns.length, 3);
+    assert.ok(cooldowns.every(c => c >= game.rules.freezeLockout), 'all rivals respect initial lockout');
+    assert.ok(new Set(cooldowns.map(c => Math.round(c))).size >= 2, 'rivals are staggered rather than synced');
+
+    // When one AI casts Freeze, other ready AIs get pushed back by a random gap (>= 6s)
+    game.sim.step();
+    game.sim.time = 20;
+    for (const { team } of game.levelRivals) game.sim.commander(team).freezeCooldown = 0;
+    game.levelClock = 1;
+    game.updateModeBefore(0);
+    const after = game.levelRivals.map(({ team }) => game.sim.commander(team).freezeCooldown);
+    const castCount = after.filter(c => c >= 44).length;
+    assert.equal(castCount, 1, 'at most one AI casts Freeze on the same tick');
+    assert.ok(after.filter(c => c < 44).every(c => c >= 6), 'other AIs are delayed by at least 6s');
     game.quitToMenu();
 });

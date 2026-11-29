@@ -104,7 +104,7 @@ test('rival controllers drive their own commander once per tick', () => {
     rival.start(status => reports.push(status), duel.sim, 'salamander');
     rival.tick(duel.sim, 'salamander', 0);
     assert.equal(reports[0].state, 'online');
-    assert.equal(duel.sim.commander('salamander').freezeCooldown, 10, 'hard bot opened with Freeze');
+    assert.equal(duel.sim.commander('salamander').freezeCooldown, 45, 'hard bot opened with Freeze');
     assert.equal(duel.sim.commander('dragon').freezeCooldown, 0);
 });
 

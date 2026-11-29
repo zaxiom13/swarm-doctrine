@@ -24,6 +24,17 @@ export class Renderer {
     declare offsetX: number;
     declare offsetY: number;
     declare viewScale: number;
+    declare baseScale: number;
+    declare worldScale: number;
+    declare zoomable: boolean;
+    declare zoom: number;
+    declare minZoom: number;
+    declare maxZoom: number;
+    declare cameraX: number;
+    declare cameraY: number;
+    declare viewBounds: { minX: number; minY: number; maxX: number; maxY: number };
+    declare lastRenderedShips: number;
+    declare lastCulledShips: number;
     declare width: any;
     declare height: any;
     declare textScale: number;
@@ -35,6 +46,17 @@ export class Renderer {
         this.ctx = canvas.getContext('2d');
         this.time = 0;
         this.shipScale = 1;
+        this.worldScale = 1;
+        this.zoomable = false;
+        this.zoom = 1;
+        this.minZoom = 1;
+        this.maxZoom = 1;
+        this.baseScale = 1;
+        this.cameraX = 0;
+        this.cameraY = 0;
+        this.viewBounds = { minX: 0, minY: 0, maxX: 1280, maxY: 720 };
+        this.lastRenderedShips = 0;
+        this.lastCulledShips = 0;
         this.floatingTexts = [];
         this.shockwaves = [];
         this.particles = [];
@@ -45,29 +67,98 @@ export class Renderer {
         this.shipOptions = { scale: 1, trail: true, panels: true, thruster: true, gradient: true, simple: false };
     }
 
+    setWorldScale(scale = 1, { zoomable = false, maxZoom = 1 } = {}) {
+        this.worldScale = scale;
+        this.zoomable = zoomable;
+        this.minZoom = 1;
+        this.maxZoom = Math.max(1, maxZoom);
+        this.zoom = 1;
+        this.cameraX = 0;
+        this.cameraY = 0;
+        this.resize();
+    }
+
     resize() {
         // A 1:1 backing store keeps fill rate low on phones. The world always has a
-        // WORLD_SHORT_SIDE short side, so rules and balance match on every screen.
+        // WORLD_SHORT_SIDE short side (scaled by worldScale in Grand Scale), so rules and balance match on every screen.
+        const prevW = this.width || 0, prevH = this.height || 0;
         this.canvas.width = window.innerWidth;
         this.canvas.height = window.innerHeight;
-        this.offsetX = this.offsetY = 0;
         if (this.fixed) {
             // Online matches share one arena size; fit it inside the screen.
-            this.viewScale = Math.min(this.canvas.width / this.fixed.width, this.canvas.height / this.fixed.height) || 1;
+            this.baseScale = Math.min(this.canvas.width / this.fixed.width, this.canvas.height / this.fixed.height) || 1;
             this.width = this.fixed.width;
             this.height = this.fixed.height;
-            this.offsetX = (this.canvas.width - this.width * this.viewScale) / 2;
-            this.offsetY = (this.canvas.height - this.height * this.viewScale) / 2;
         } else {
             const shortSide = Math.min(this.canvas.width, this.canvas.height) || WORLD_SHORT_SIDE;
-            this.viewScale = shortSide / WORLD_SHORT_SIDE;
-            this.width = this.canvas.width / this.viewScale;
-            this.height = this.canvas.height / this.viewScale;
+            this.baseScale = shortSide / (WORLD_SHORT_SIDE * this.worldScale);
+            this.width = this.canvas.width / this.baseScale;
+            this.height = this.canvas.height / this.baseScale;
         }
-        this.shipScale = Math.max(1, 0.75 / this.viewScale);
-        this.textScale = 1 / this.viewScale;
+        if (!this.zoomable || !prevW || !prevH || (!this.cameraX && !this.cameraY)) {
+            this.cameraX = this.width / 2;
+            this.cameraY = this.height / 2;
+            this.zoom = 1;
+        } else {
+            this.cameraX *= this.width / prevW;
+            this.cameraY *= this.height / prevH;
+        }
+        this.updateCamera();
         this.vignette = null;
         this.buildGrid();
+    }
+
+    updateCamera() {
+        this.zoom = clamp(this.zoom, this.minZoom, this.maxZoom);
+        this.viewScale = this.baseScale * this.zoom;
+        const halfW = (this.canvas.width / 2) / this.viewScale;
+        const halfH = (this.canvas.height / 2) / this.viewScale;
+        if (halfW * 2 >= this.width) this.cameraX = this.width / 2;
+        else this.cameraX = clamp(this.cameraX, halfW, this.width - halfW);
+        if (halfH * 2 >= this.height) this.cameraY = this.height / 2;
+        else this.cameraY = clamp(this.cameraY, halfH, this.height - halfH);
+        this.offsetX = this.canvas.width / 2 - this.cameraX * this.viewScale;
+        this.offsetY = this.canvas.height / 2 - this.cameraY * this.viewScale;
+        this.shipScale = this.zoomable ? clamp(0.75 / this.viewScale, 1, 1.9) : Math.max(1, 0.75 / this.viewScale);
+        this.textScale = this.zoomable ? clamp(1 / this.viewScale, 0.75, 2.2) : 1 / this.viewScale;
+        this.viewBounds = {
+            minX: -this.offsetX / this.viewScale,
+            minY: -this.offsetY / this.viewScale,
+            maxX: (this.canvas.width - this.offsetX) / this.viewScale,
+            maxY: (this.canvas.height - this.offsetY) / this.viewScale,
+        };
+    }
+
+    /** Zooms around a screen-space point (canvas pixels). */
+    zoomAt(factor, screenX = this.canvas.width / 2, screenY = this.canvas.height / 2) {
+        if (!this.zoomable || !Number.isFinite(factor) || factor <= 0) return;
+        const before = this.toWorld(screenX, screenY);
+        this.zoom = clamp(this.zoom * factor, this.minZoom, this.maxZoom);
+        this.viewScale = this.baseScale * this.zoom;
+        this.cameraX = before.x - (screenX - this.canvas.width / 2) / this.viewScale;
+        this.cameraY = before.y - (screenY - this.canvas.height / 2) / this.viewScale;
+        this.updateCamera();
+    }
+
+    /** Pans the camera by a delta in screen pixels. */
+    panBy(screenDx, screenDy) {
+        if (!this.zoomable) return;
+        this.cameraX -= screenDx / this.viewScale;
+        this.cameraY -= screenDy / this.viewScale;
+        this.updateCamera();
+    }
+
+    resetCamera() {
+        this.zoom = 1;
+        this.cameraX = this.width / 2;
+        this.cameraY = this.height / 2;
+        this.updateCamera();
+    }
+
+    /** True when a world-space point (plus margin) intersects the active camera viewport. */
+    isVisible(x, y, margin = 0) {
+        const b = this.viewBounds;
+        return x >= b.minX - margin && x <= b.maxX + margin && y >= b.minY - margin && y <= b.maxY + margin;
     }
 
     /** Screen pixels relative to the canvas to world units. */
@@ -180,21 +271,23 @@ export class Renderer {
         this.drawGrid();
         ctx.translate(this.offsetX, this.offsetY);
         ctx.scale(this.viewScale, this.viewScale);
-        if (this.fixed && inMatch) {
+        if ((this.fixed || this.zoomable) && inMatch) {
             ctx.strokeStyle = 'rgba(55, 226, 213, 0.35)';
             ctx.lineWidth = 2 / this.viewScale;
             ctx.strokeRect(0, 0, this.width, this.height);
         }
         if (inMatch) {
             const sim = game.sim;
-            for (const field of sim.terrain) this.drawTerrain(field, live ? dt : 0);
+            for (const field of sim.terrain) {
+                if (this.isVisible(field.x, field.y, field.reach + 40)) this.drawTerrain(field, live ? dt : 0);
+            }
             this.drawTethers(sim.boids, game);
             if (live) this.drawParticles(dt);
             this.drawShockwaves(live ? dt : 0);
             this.drawCommanders(game);
             const playerBadge = this.drawPlayerAura(sim.boids, game.playerTeam, game.palette(game.playerTeam));
             this.drawShips(sim.boids, team => game.palette(team), sim.rules.conversionTicks);
-            if (playerBadge) this.drawPlayerBadge(playerBadge.x, playerBadge.y, playerBadge.look);
+            if (playerBadge && this.isVisible(playerBadge.x, playerBadge.y, 48 * this.textScale)) this.drawPlayerBadge(playerBadge.x, playerBadge.y, playerBadge.look);
             if (live) this.drawFloatingTexts(dt);
         }
         ctx.restore();
@@ -308,6 +401,7 @@ export class Renderer {
         for (const boid of boids) {
             const source = boid.conversionSource;
             if (boid.conversionPressure <= 8 || !source || game.sim.commanders[source.team]?.disarmed) continue;
+            if (!this.isVisible(boid.pos.x, boid.pos.y, 20) && !this.isVisible(source.pos.x, source.pos.y, 20)) continue;
             // The source may have wrapped to the far edge or left; never draw a line across the arena.
             if ((source.pos.x - boid.pos.x) ** 2 + (source.pos.y - boid.pos.y) ** 2 > reach) continue;
             const ratio = Math.min(1, boid.conversionPressure / ticks);
@@ -331,6 +425,7 @@ export class Renderer {
             wave.radius += (wave.maxRadius - wave.radius) * dt * 11 + (dt ? 10 : 0);
             wave.alpha -= dt * 2.1;
             if (wave.alpha <= 0 || wave.radius >= wave.maxRadius) { this.shockwaves.splice(i, 1); continue; }
+            if (!this.isVisible(wave.x, wave.y, wave.radius + 10)) continue;
             ctx.save();
             ctx.globalAlpha = Math.max(0, wave.alpha);
             circle(ctx, wave.x, wave.y, wave.radius);
@@ -355,6 +450,7 @@ export class Renderer {
             if (p.life <= 0) { this.particles.splice(i, 1); continue; }
             const px = p.x, py = p.y;
             p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.95; p.vy *= 0.95;
+            if (!this.isVisible(p.x, p.y, 16)) continue;
             const alpha = p.life / p.maxLife;
             ctx.beginPath();
             ctx.moveTo(px, py);
@@ -374,13 +470,16 @@ export class Renderer {
             text.y -= 35 * dt;
             text.life -= dt;
             if (text.life <= 0) { this.floatingTexts.splice(i, 1); continue; }
+            if (this.zoomable && !this.isVisible(text.x, text.y, 120 * this.textScale)) continue;
             const margin = Math.min(70, w * 0.08);
             ctx.save();
             ctx.font = `700 ${Math.round(text.size * this.textScale)}px "Chakra Petch", system-ui, sans-serif`;
             ctx.fillStyle = text.color;
             ctx.globalAlpha = Math.max(0, Math.min(1, text.life * 1.25));
             ctx.textAlign = 'center';
-            ctx.fillText(text.text, clamp(text.x, margin, w - margin), clamp(text.y, 64 * this.textScale, h - Math.min(150 * this.textScale, h * 0.24)));
+            const tx = this.zoomable ? text.x : clamp(text.x, margin, w - margin);
+            const ty = this.zoomable ? text.y : clamp(text.y, 64 * this.textScale, h - Math.min(150 * this.textScale, h * 0.24));
+            ctx.fillText(text.text, tx, ty);
             ctx.restore();
         }
     }
@@ -511,16 +610,21 @@ export class Renderer {
             this.auraColor = look.color;
         }
         const ctx = this.ctx, size = 11 * this.shipScale * (1 + Math.sin(this.time * 4) * 0.14);
+        const drawHalo = !this.zoomable || boids.length <= 500 || this.zoom >= 1.6;
         let sx = 0, sy = 0, n = 0;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.65;
+        if (drawHalo) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.65;
+        }
         for (const boid of boids) {
             if (boid.team !== team) continue;
-            ctx.drawImage(this.auraSprite, boid.pos.x - size, boid.pos.y - size, size * 2, size * 2);
+            if (drawHalo && this.isVisible(boid.pos.x, boid.pos.y, size)) {
+                ctx.drawImage(this.auraSprite, boid.pos.x - size, boid.pos.y - size, size * 2, size * 2);
+            }
             sx += boid.pos.x; sy += boid.pos.y; n++;
         }
-        ctx.restore();
+        if (drawHalo) ctx.restore();
         if (!n) return null;
         // Anchor the tag to the ship nearest the fleet's centre so split fleets still point at real ships.
         const cx = sx / n, cy = sy / n;
@@ -557,18 +661,30 @@ export class Renderer {
         ctx.restore();
     }
 
-    /** Dense fleets drop trails, panels and gradients to stay smooth on phones. */
+    /** Dense fleets drop trails, panels and gradients, cull off-screen ships, and batch simple hulls by team. */
     drawShips(boids, palette, conversionTicks = 36) {
         const dense = boids.length > 120, veryDense = boids.length > 180;
         const compact = Math.min(this.canvas.width, this.canvas.height) < 700;
         const options = Object.assign(this.shipOptions, { scale: this.shipScale, trail: !dense, thruster: !veryDense, panels: !dense, simple: dense, gradient: !dense && !compact });
         const looks = new Map();
+        const batched = options.simple ? new Map() : null;
         const ctx = this.ctx;
+        const b = this.viewBounds;
+        const minX = b.minX, minY = b.minY, maxX = b.maxX, maxY = b.maxY;
+        let rendered = 0, culled = 0;
         for (const boid of boids) {
+            const { x, y } = boid.pos;
+            const size = (boid.size ?? 9) * options.scale;
+            const margin = size * 3.5;
+            if (x < minX - margin || x > maxX + margin || y < minY - margin || y > maxY + margin) {
+                culled++;
+                continue;
+            }
+            rendered++;
             let look = looks.get(boid.team);
             if (!look) { look = palette(boid.team); looks.set(boid.team, look); }
-            const { x, y } = boid.pos, angle = Math.atan2(boid.vel.y, boid.vel.x), size = (boid.size ?? 9) * options.scale;
             if (boid.team === 'neutral') {
+                const angle = Math.atan2(boid.vel.y, boid.vel.x);
                 // Unclaimed ships have a crisp diamond beacon silhouette.
                 ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
                 ctx.strokeStyle = look.color; ctx.fillStyle = 'rgba(205, 224, 245, 0.25)'; ctx.lineWidth = 1.5;
@@ -578,18 +694,13 @@ export class Renderer {
                 ctx.restore();
                 continue;
             }
-            if (options.simple && !boid.frozen && boid.conversionPressure <= 5 && !boid.justConverted) {
-                const cos = Math.cos(angle), sin = Math.sin(angle);
-                ctx.beginPath();
-                ctx.moveTo(x + cos * size * 1.35, y + sin * size * 1.35);
-                ctx.lineTo(x - cos * size * 0.8 + sin * size * 0.75, y - sin * size * 0.8 - cos * size * 0.75);
-                ctx.lineTo(x - cos * size * 0.38, y - sin * size * 0.38);
-                ctx.lineTo(x - cos * size * 0.8 - sin * size * 0.75, y - sin * size * 0.8 + cos * size * 0.75);
-                ctx.closePath();
-                ctx.fillStyle = look.color;
-                ctx.fill();
+            if (batched && !boid.frozen && boid.conversionPressure <= 5 && !boid.justConverted) {
+                let list = batched.get(boid.team);
+                if (!list) { list = []; batched.set(boid.team, list); }
+                list.push(boid);
                 continue;
             }
+            const angle = Math.atan2(boid.vel.y, boid.vel.x);
             if (options.trail && boid.trailLen > 1 && !boid.frozen) {
                 ctx.beginPath();
                 const start = boid.trailLen < boid.maxTrail ? 0 : boid.trailHead;
@@ -658,8 +769,13 @@ export class Renderer {
             ctx.beginPath();
             ctx.moveTo(size * 1.35, 0); ctx.lineTo(-size * 0.8, size * 0.75); ctx.lineTo(-size * 0.38, 0); ctx.lineTo(-size * 0.8, -size * 0.75);
             ctx.closePath();
-            ctx.fillStyle = boid.frozen ? '#79d4f2' : look.color;
+            ctx.fillStyle = look.color;
             ctx.fill();
+            if (boid.frozen) {
+                ctx.strokeStyle = 'rgba(195, 242, 255, 0.95)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
             circle(ctx, size * 0.16, 0, size * 0.24); ctx.fillStyle = 'rgba(255, 255, 255, 0.88)'; ctx.fill();
             if (options.panels) {
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)'; ctx.lineWidth = 1;
@@ -667,6 +783,26 @@ export class Renderer {
             }
             ctx.restore();
         }
+        if (batched) {
+            for (const [team, list] of batched) {
+                const look = looks.get(team);
+                ctx.beginPath();
+                for (let i = 0; i < list.length; i++) {
+                    const boid = list[i];
+                    const { x, y } = boid.pos, angle = Math.atan2(boid.vel.y, boid.vel.x), size = (boid.size ?? 9) * options.scale;
+                    const cos = Math.cos(angle), sin = Math.sin(angle);
+                    ctx.moveTo(x + cos * size * 1.35, y + sin * size * 1.35);
+                    ctx.lineTo(x - cos * size * 0.8 + sin * size * 0.75, y - sin * size * 0.8 - cos * size * 0.75);
+                    ctx.lineTo(x - cos * size * 0.38, y - sin * size * 0.38);
+                    ctx.lineTo(x - cos * size * 0.8 - sin * size * 0.75, y - sin * size * 0.8 + cos * size * 0.75);
+                    ctx.closePath();
+                }
+                ctx.fillStyle = look.color;
+                ctx.fill();
+            }
+        }
+        this.lastRenderedShips = rendered;
+        this.lastCulledShips = culled;
     }
 }
 

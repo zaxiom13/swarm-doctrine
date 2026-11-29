@@ -22,7 +22,7 @@ export const DEFAULT_RULES = Object.freeze({
 
     // Rally
     rallyRadius: 180,
-    rallyAttractForce: 1.5,
+    rallyAttractForce: 2.6,
     rallyRepelForce: 0.8,
     rallyCoolOff: 0.45,
     releaseSettle: 1.5,
@@ -30,8 +30,9 @@ export const DEFAULT_RULES = Object.freeze({
 
     // Freeze
     freezeRadius: 270,
-    freezeDuration: 10,
-    freezeCooldown: 10,
+    freezeDuration: 5,
+    freezeImmunity: 6,
+    freezeCooldown: 45,
     freezeLockout: 15,
     freezeFraction: 0.5,
 
@@ -74,7 +75,7 @@ export function describeRules(rules, { unit = 1 } = {}) {
     const distance = px => unit === 1 ? `${Math.round(px)}px` : `${Math.round(px / unit * 10) / 10} units`;
     const fraction = rules.freezeFraction === 0.5 ? 'half' : `${Math.round(rules.freezeFraction * 100)}%`;
     return {
-        rally: `Rally moves your ships. They cannot recruit while rallying or for ${seconds(rules.rallyCoolOff)} after release.`,
+        rally: `Rally pulls your ships within ${distance(rules.rallyRadius)}. They cannot recruit while rallying or for ${seconds(rules.rallyCoolOff)} after release.`,
         recruit: `Recruiting needs ${rules.conversionThreshold}+ active ships within ${distance(rules.conversionRadius)} that outnumber the defenders for about ${seconds(rules.conversionTicks / 60)}.`,
         freeze: `Freeze stops ${fraction} the rivals within ${distance(rules.freezeRadius)} for ${seconds(rules.freezeDuration)}. Frozen ships cannot recruit or defend.`,
         freezeTiming: `Freeze recharges in ${seconds(rules.freezeCooldown)}, is locked for the first ${seconds(rules.freezeLockout)} and releases Rally.`,
